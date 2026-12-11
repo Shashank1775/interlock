@@ -1,0 +1,177 @@
+# Interlock: CAPA-locked work-instruction values for Jira + Confluence.
+# Jira is the required app (Teamwork Graph connectors need a Jira install); Confluence is optional.
+# Lock creation, restore and seeding run in Confluence context and call Jira as the app. See docs/SPIKE.md.
+app:
+  id: ari:cloud:ecosystem::app/cc99efef-eeb0-4abc-b898-e66649f1c950
+  runtime:
+    name: nodejs24.x
+  compatibility:
+    jira:
+      required: true
+    confluence:
+      required: false
+
+permissions:
+  scopes:
+    - storage:app
+    # Jira REST v3: read CAPA, create drift issue, link, comment, assign
+    - read:jira-work
+    - write:jira-work
+    # Confluence REST v2: read/update page body, list spaces, create demo page; page events
+    - read:page:confluence
+    - write:page:confluence
+    - read:space:confluence
+    - read:confluence-content.summary
+    # Teamwork Graph curated read: confluencePageOwners (page -> user)
+    - read:graph:page:confluence
+    - read:graph:user:atlassian
+    # Teamwork Graph connector writes
+    - read:object:jira
+    - write:object:jira
+    - delete:object:jira
+
+modules:
+  confluence:contentBylineItem:
+    - key: interlock-byline
+      title: Interlock
+      tooltip: CAPA-locked values on this page
+      resource: byline
+      render: native
+      resolver:
+        function: resolver
+      dynamicProperties:
+        function: byline-props
+      viewportContainer: modal
+      viewportSize: large
+
+  confluence:globalPage:
+    - key: interlock-setup
+      title: Interlock setup
+      route: interlock-setup
+      resource: setup
+      render: native
+      resolver:
+        function: resolver
+
+  jira:issuePanel:
+    - key: interlock-capa-panel
+      title: Interlock controls
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+      resource: capa-panel
+      render: native
+      resolver:
+        function: resolver
+
+  trigger:
+    - key: interlock-page-updated
+      function: on-page-updated
+      # ignoreSelf only works for Jira events: the handler skips event.selfGenerated itself.
+      events:
+        - avi:confluence:updated:page
+
+  graph:connector:
+    - key: interlock-controls
+      name: Interlock Controls
+      icons:
+        # shortcut: borrowed Forge docs icon, swap for a hosted Interlock icon before submission
+        light: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+        dark: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+      objectTypes:
+        - atlassian:document
+      capabilities:
+        replicatesPermissions: false
+        syncFidelity: upsert
+        supportsIncrementalSync: true
+      datasource:
+        onConnectionChange:
+          function: on-connection-change
+
+  rovo:agent:
+    - key: interlock-agent
+      name: Interlock
+      description: Answers which work-instruction values are locked to a CAPA, and
+        whether they have drifted.
+      prompt: |
+        You are Interlock, a manufacturing quality assistant. Corrective actions (CAPAs) are Jira issues.
+        A CAPA can lock exact process values on a Confluence work instruction, for example
+        "Weld current | 185 A ± 5". Interlock compares each locked value with the page, tolerance-aware:
+        OK (inside the locked tolerance), DRIFT (outside it) or MISSING (row deleted).
+
+        Use the actions; never guess values. When the user is on a Confluence page, call
+        get-locks-for-page or check-page without asking for a page id. When the user is on a Jira issue or
+        names a CAPA key, call list-drift-for-capa.
+
+        Always cite the CAPA key, the parameter, the locked value, the current value, the page title and
+        version, and the drift issue key when there is one. If a value has drifted, say which CAPA it
+        undoes and suggest Restore from the Interlock byline on the page. Keep answers short.
+      conversationStarters:
+        - Which values on this page are locked, and why?
+        - Has anything on this page drifted from its CAPA?
+        - Show the drift history for this CAPA
+      actions:
+        - get-locks-for-page
+        - check-page
+        - list-drift-for-capa
+
+  action:
+    - key: get-locks-for-page
+      name: Get locks for page
+      function: get-locks-for-page-fn
+      actionVerb: GET
+      description: |
+        List the values locked on a Confluence page: parameter, locked value, CAPA key, rationale, owner and last known status.
+      inputs:
+        pageId:
+          title: Page ID
+          type: string
+          required: false
+          description: Confluence page id. Leave empty when the user is viewing the page.
+    - key: check-page
+      name: Check page against locks
+      function: check-page-fn
+      actionVerb: GET
+      description: |
+        Re-read a Confluence page now and compare every locked value with it, tolerance-aware. Returns OK, DRIFT or MISSING per value with a reason.
+      inputs:
+        pageId:
+          title: Page ID
+          type: string
+          required: false
+          description: Confluence page id. Leave empty when the user is viewing the page.
+    - key: list-drift-for-capa
+      name: List drift for CAPA
+      function: list-drift-for-capa-fn
+      actionVerb: GET
+      description: |
+        List the locks held by a CAPA and every drift event on them (open and resolved), with the drift Jira issue keys.
+      inputs:
+        capaKey:
+          title: CAPA issue key
+          type: string
+          required: false
+          description: Jira issue key of the CAPA, e.g. QA-12. Leave empty when the user
+            is viewing the issue.
+
+  function:
+    - key: resolver
+      handler: index.resolver
+    - key: byline-props
+      handler: index.bylineProps
+    - key: on-page-updated
+      handler: index.onPageUpdated
+    - key: on-connection-change
+      handler: index.onConnectionChange
+    - key: get-locks-for-page-fn
+      handler: index.getLocksForPage
+    - key: check-page-fn
+      handler: index.checkPage
+    - key: list-drift-for-capa-fn
+      handler: index.listDriftForCapa
+
+resources:
+  - key: byline
+    path: src/frontend/byline.tsx
+  - key: setup
+    path: src/frontend/setup.tsx
+  - key: capa-panel
+    path: src/frontend/capa-panel.tsx

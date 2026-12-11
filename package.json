@@ -1,0 +1,27 @@
+{
+  "name": "interlock",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Forge app: locks CAPA-controlled work-instruction values on Confluence pages and catches drift.",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test src/engine.test.ts",
+    "validate": "node -e \"require('@forge/manifest').validate(false,'manifest.yml').then(r=>{for(const e of r.errors||[])console.log(e.level,'manifest.yml:'+e.line,e.message);process.exit(r.success?0:1)})\"",
+    "check": "npm run typecheck && npm run validate && npm test"
+  },
+  "dependencies": {
+    "@forge/api": "^8.6.0",
+    "@forge/bridge": "^7.5.0",
+    "@forge/kvs": "^2.1.4",
+    "@forge/react": "^12.6.1",
+    "@forge/resolver": "^2.0.2",
+    "@forge/teamwork-graph": "^5.4.2",
+    "react": "^18.3.1"
+  },
+  "devDependencies": {
+    "@forge/manifest": "^13.10.0",
+    "@types/node": "^22.20.8",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
+  }
+}
